@@ -80,3 +80,27 @@ export async function downloadTextFile(url: string, fallbackFilename: string): P
   a.remove();
   URL.revokeObjectURL(blobUrl);
 }
+
+export async function downloadBinaryFile(url: string, fallbackFilename: string): Promise<void> {
+  const headers = new Headers();
+  if (memoryToken) {
+    headers.set('Authorization', `Bearer ${memoryToken}`);
+  }
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    if (res.status === 401) {
+      memoryToken = null;
+      onUnauthorizedCallback?.('Sesi Anda telah berakhir. Silakan masuk kembali.');
+    }
+    throw new Error(`Gagal mengunduh berkas (HTTP ${res.status})`);
+  }
+  const blob = await res.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = fallbackFilename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(blobUrl);
+}

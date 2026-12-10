@@ -80,9 +80,11 @@ export function initDatabase(): void {
       user_id INTEGER UNIQUE NOT NULL,
       nip TEXT NOT NULL,
       specialty TEXT NOT NULL,
+      subject_id INTEGER,
       religion_scope TEXT,
       moodle_user_id INTEGER,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE SET NULL
     );
 
     CREATE TABLE IF NOT EXISTS parents (
@@ -553,10 +555,15 @@ export function initDatabase(): void {
     );
   `);
 
+  const teacherCols = db.prepare('PRAGMA table_info(teachers)').all() as Array<{ name: string }>;
+  if (!teacherCols.some((c) => c.name === 'subject_id')) {
+    db.exec('ALTER TABLE teachers ADD COLUMN subject_id INTEGER');
+  }
+
   db.prepare(
     `UPDATE grading_policies
-     SET school_name = 'UPT SMPN 2 Gandusari (Mode Demonstrasi)'
-     WHERE school_name LIKE 'SMP Digital Nusantara%'`
+     SET school_name = 'UPT SMPN 2 Gandusari'
+     WHERE school_name LIKE 'SMP Digital Nusantara%' OR school_name LIKE 'UPT SMPN 2 Gandusari (Mode Demonstrasi)%'`
   ).run();
 }
 

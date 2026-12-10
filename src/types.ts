@@ -13,6 +13,8 @@ export interface AuthUser {
   class_id?: number;
   class_name?: string;
   teacher_id?: number;
+  subject_id?: number | null;
+  subject_name?: string | null;
   religion_scope?: string | null;
   parent_student_id?: number;
 }

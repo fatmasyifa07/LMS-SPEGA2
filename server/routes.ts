@@ -21,6 +21,8 @@ import {
   validateMoodleBaseUrl,
 } from './moodle.ts';
 import { askStudentLearningAssistant, generateTeacherDraft } from './gemini.ts';
+import { buildProjectSourceZip, buildStudentRosterZip, loadStudentRoster } from './projectExport.ts';
+import { SUBJECT_ADMIN_ACCOUNTS, SUBJECT_ADMIN_DEFAULT_PASSWORD } from './seed.ts';
 
 const router = Router();
 
@@ -308,6 +310,7 @@ router.get('/dashboard', requireAuth, (req: AuthedRequest, res) => {
   }
 
   if (user.role_code === 'GURU') {
+    const subId = user.subject_id ?? null;
     const courses = db
       .prepare(
         `SELECT c.id, c.title, c.short_name, c.grade_level, cl.name as class_name, s.name as subject_name,
@@ -316,10 +319,10 @@ router.get('/dashboard', requireAuth, (req: AuthedRequest, res) => {
          FROM courses c
          JOIN classes cl ON c.class_id = cl.id
          JOIN subjects s ON c.subject_id = s.id
-         WHERE c.teacher_id = ?
-         ORDER BY c.grade_level ASC, s.name ASC`
+         WHERE (c.teacher_id = ? OR (? IS NOT NULL AND c.subject_id = ?))
+         ORDER BY c.grade_level ASC, cl.name ASC, s.name ASC`
       )
-      .all(user.teacher_id);
+      .all(user.teacher_id, subId, subId);
 
     const ungradedAttempts = db
       .prepare(
@@ -329,10 +332,11 @@ router.get('/dashboard', requireAuth, (req: AuthedRequest, res) => {
          JOIN courses c ON q.course_id = c.id
          JOIN students st ON qa.student_id = st.id
          JOIN users u ON st.user_id = u.id
-         WHERE c.teacher_id = ? AND qa.needs_manual_grading = 1 AND qa.status = 'Menunggu Koreksi Guru'
+         WHERE (c.teacher_id = ? OR (? IS NOT NULL AND c.subject_id = ?))
+           AND qa.needs_manual_grading = 1 AND qa.status = 'Menunggu Koreksi Guru'
          ORDER BY qa.id DESC LIMIT 10`
       )
-      .all(user.teacher_id);
+      .all(user.teacher_id, subId, subId);
 
     const ungradedLkpd = db
       .prepare(
@@ -343,10 +347,11 @@ router.get('/dashboard', requireAuth, (req: AuthedRequest, res) => {
          JOIN courses c ON lm.course_id = c.id
          JOIN students st ON ws.student_id = st.id
          JOIN users u ON st.user_id = u.id
-         WHERE c.teacher_id = ? AND ws.status = 'Dikumpulkan'
+         WHERE (c.teacher_id = ? OR (? IS NOT NULL AND c.subject_id = ?))
+           AND ws.status = 'Dikumpulkan'
          ORDER BY ws.id DESC LIMIT 10`
       )
-      .all(user.teacher_id);
+      .all(user.teacher_id, subId, subId);
 
     const publishedMaterials = (
       db
@@ -354,9 +359,10 @@ router.get('/dashboard', requireAuth, (req: AuthedRequest, res) => {
           `SELECT COUNT(*) as cnt FROM learning_materials lmat
            JOIN learning_modules lm ON lmat.module_id = lm.id
            JOIN courses c ON lm.course_id = c.id
-           WHERE c.teacher_id = ? AND lmat.cms_status = 'Dipublikasikan'`
+           WHERE (c.teacher_id = ? OR (? IS NOT NULL AND c.subject_id = ?))
+             AND lmat.cms_status = 'Dipublikasikan'`
         )
-        .get(user.teacher_id) as { cnt: number }
+        .get(user.teacher_id, subId, subId) as { cnt: number }
     ).cnt;
 
     res.json({
@@ -488,8 +494,9 @@ router.get('/courses', requireAuth, (req: AuthedRequest, res) => {
     query += ' AND c.grade_level = ? AND c.class_id = ? AND (s.is_religion = 0 OR s.religion_name = ?)';
     params.push(user.grade_level, user.class_id, user.religion);
   } else if (user.role_code === 'GURU') {
-    query += ' AND c.teacher_id = ?';
-    params.push(user.teacher_id);
+    const subId = user.subject_id ?? null;
+    query += ' AND (c.teacher_id = ? OR (? IS NOT NULL AND c.subject_id = ?))';
+    params.push(user.teacher_id, subId, subId);
     if (user.religion_scope) {
       query += ' AND (s.is_religion = 0 OR s.religion_name = ?)';
       params.push(user.religion_scope);
@@ -509,7 +516,7 @@ router.get('/courses', requireAuth, (req: AuthedRequest, res) => {
     params.push(gradeFilter);
   }
 
-  query += ' ORDER BY c.grade_level ASC, s.id ASC';
+  query += ' ORDER BY c.grade_level ASC, cl.name ASC, s.id ASC';
   const rows = db.prepare(query).all(...params);
   res.json({ courses: rows });
 });
@@ -1035,6 +1042,10 @@ router.get('/question-banks', requireAuth, requireRole('ADMIN', 'GURU', 'KEPSEK'
     sql += ' AND (s.is_religion = 0 OR s.religion_name = ?)';
     params.push(req.user!.religion_scope);
   }
+  if (req.user!.role_code === 'GURU' && req.user!.subject_id) {
+    sql += ' AND qb.subject_id = ?';
+    params.push(req.user!.subject_id);
+  }
   sql += ' ORDER BY qb.grade_level ASC, s.name ASC';
   const banks = db.prepare(sql).all(...params);
   res.json({ banks });
@@ -1385,8 +1396,9 @@ router.get('/grades', requireAuth, (req: AuthedRequest, res) => {
   `;
   const params: unknown[] = [];
   if (user.role_code === 'GURU') {
-    sql += ' AND c.teacher_id = ?';
-    params.push(user.teacher_id);
+    const subId = user.subject_id ?? null;
+    sql += ' AND (c.teacher_id = ? OR (? IS NOT NULL AND c.subject_id = ?))';
+    params.push(user.teacher_id, subId, subId);
   }
   if (courseId) {
     sql += ' AND g.course_id = ?';
@@ -1729,12 +1741,15 @@ function provisionCoursesForClass(classId: number, className: string, gradeLevel
     const allowedGrades = subj.grade_restriction.split(',').map((s) => Number(s.trim()));
     if (!allowedGrades.includes(gradeLevel)) continue;
 
-    // Reuse teacher and clone modules from a template course of the same subject & grade
+    // Prefer dedicated Subject Admin teacher if provisioned, otherwise reuse template course teacher
+    const subjectTeacher = db
+      .prepare('SELECT id FROM teachers WHERE subject_id = ? ORDER BY id ASC LIMIT 1')
+      .get(subj.id) as { id: number } | undefined;
     const templateCourse = db
       .prepare('SELECT id, teacher_id, description FROM courses WHERE subject_id = ? AND grade_level = ? ORDER BY id ASC LIMIT 1')
       .get(subj.id, gradeLevel) as { id: number; teacher_id: number; description: string } | undefined;
 
-    const teacherId = templateCourse?.teacher_id || fallbackTeacher.id;
+    const teacherId = subjectTeacher?.id || templateCourse?.teacher_id || fallbackTeacher.id;
     const courseInfo = db
       .prepare(
         `INSERT INTO courses (subject_id, class_id, grade_level, academic_year_id, teacher_id, title, short_name, description)
@@ -1993,7 +2008,11 @@ router.post('/admin/users/bulk-csv', requireAuth, requireRole('ADMIN'), (req: Au
       );
 
       if (roleCode === 'SISWA') {
-        const targetClass = className || 'VII-A';
+        const rawCls = (className || 'VII-A').trim().toUpperCase();
+        const clsMatch = rawCls.match(/^([789])\s*-?\s*([A-Z])$/);
+        const targetClass = clsMatch
+          ? `${clsMatch[1] === '7' ? 'VII' : clsMatch[1] === '8' ? 'VIII' : 'IX'}-${clsMatch[2]}`
+          : rawCls;
         let cls = db.prepare('SELECT id, grade_level FROM classes WHERE lower(name) = lower(?)').get(targetClass) as
           | { id: number; grade_level: number }
           | undefined;
@@ -2145,6 +2164,63 @@ router.get('/admin/backup', requireAuth, requireRole('ADMIN'), (req: AuthedReque
   };
   logAudit(req.user, 'EXPORT_BACKUP', 'system', 'Administrator mengunduh cadangan struktur data akademik.');
   res.json(snapshot);
+});
+
+router.get('/admin/export-project-zip', requireAuth, requireRole('ADMIN'), (req: AuthedRequest, res) => {
+  const { buffer, fileCount } = buildProjectSourceZip(process.cwd());
+  logAudit(req.user, 'EXPORT_PROJECT_ZIP', 'system', `Administrator mengunduh paket kode sumber proyek (${fileCount} berkas) untuk GitHub/hosting.`);
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', 'attachment; filename="lms-upt-smpn2-gandusari.zip"');
+  res.setHeader('X-Exported-Files', String(fileCount));
+  res.send(buffer);
+});
+
+router.get('/admin/students-roster-summary', requireAuth, requireRole('ADMIN'), (_req, res) => {
+  const roster = loadStudentRoster(process.cwd());
+  res.json({ available: roster.length > 0, count: roster.length });
+});
+
+router.get('/admin/export-students-accounts-zip', requireAuth, requireRole('ADMIN'), (req: AuthedRequest, res) => {
+  const requestedPassword = String(req.query.password || 'Smpn2Gandusari2026!').trim();
+  if (requestedPassword.length < 8) {
+    res.status(400).json({ error: 'Password universal siswa minimal 8 karakter.' });
+    return;
+  }
+  const { buffer, studentCount } = buildStudentRosterZip(requestedPassword, process.cwd());
+  logAudit(
+    req.user,
+    'EXPORT_STUDENTS_ACCOUNTS_ZIP',
+    'users',
+    `Administrator mengunduh paket akun massal ${studentCount} siswa UPT SMPN 2 Gandusari.`
+  );
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', 'attachment; filename="akun_923_siswa_upt_smpn2_gandusari.zip"');
+  res.send(buffer);
+});
+
+router.get('/admin/export-subject-admins-csv', requireAuth, requireRole('ADMIN'), (req: AuthedRequest, res) => {
+  const subjects = db
+    .prepare('SELECT id, code, name, grade_restriction FROM subjects ORDER BY id ASC')
+    .all() as Array<{ id: number; code: string; name: string; grade_restriction: string }>;
+
+  const rows = subjects.map((s, idx) => {
+    const cfg = SUBJECT_ADMIN_ACCOUNTS.find((a) => a.code === s.code);
+    const email = cfg?.email || `admin.${s.code.toLowerCase()}@smpn2.id`;
+    const adminName = cfg?.adminName || `Admin Mapel ${s.name}`;
+    const gradesLabel =
+      s.grade_restriction === '7'
+        ? 'Kelas VII'
+        : s.grade_restriction === '8,9'
+        ? 'Kelas VIII & IX'
+        : 'Kelas VII, VIII & IX';
+    return `${idx + 1};${s.code};${s.name};${adminName};${gradesLabel};${email};${SUBJECT_ADMIN_DEFAULT_PASSWORD}`;
+  });
+
+  const csv = '\uFEFF' + ['No;Kode Mapel;Mata Pelajaran;Nama Akun;Akses Kelas;Email Login;Password Awal', ...rows].join('\r\n') + '\r\n';
+  logAudit(req.user, 'EXPORT_SUBJECT_ADMINS_CSV', 'users', 'Administrator mengunduh daftar 16 akun Admin Mata Pelajaran.');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="daftar_16_admin_mapel_upt_smpn2_gandusari.csv"');
+  res.send(csv);
 });
 
 router.get('/notifications', requireAuth, (req: AuthedRequest, res) => {

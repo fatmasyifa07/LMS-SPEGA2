@@ -11,8 +11,8 @@ interface LoginViewProps {
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({ authStatus, sessionNotice, onLoginSuccess, onRefreshStatus }) => {
-  const [email, setEmail] = useState('siswa7a@smpdigital.sch.id');
-  const [password, setPassword] = useState('Demo2026!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(sessionNotice || null);
   const [coverFailed, setCoverFailed] = useState(false);
@@ -211,7 +211,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ authStatus, sessionNotice,
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                  placeholder="nama@smpdigital.sch.id"
+                  placeholder="nama.kelas@smpn2.id atau admin.mapel@smpn2.id"
                 />
               </div>
             </div>

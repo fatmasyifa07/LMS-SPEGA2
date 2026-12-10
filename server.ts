@@ -3,12 +3,13 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import db, { initDatabase } from './server/db.ts';
-import { seedDatabaseIfEmpty } from './server/seed.ts';
+import { ensureSchoolProductionSetup, seedDatabaseIfEmpty } from './server/seed.ts';
 import apiRoutes from './server/routes.ts';
 
 async function startServer() {
   initDatabase();
   seedDatabaseIfEmpty();
+  ensureSchoolProductionSetup();
 
   const app = express();
   app.set('trust proxy', 1);

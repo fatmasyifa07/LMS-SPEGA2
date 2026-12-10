@@ -466,7 +466,7 @@ export function seedDatabaseIfEmpty(): void {
   // Default grading policy (configurable by Admin)
   db.prepare(
     'INSERT INTO grading_policies (school_name, kktp_threshold, weight_formative, weight_lkpd, weight_project, weight_summative, allow_parent_view) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  ).run('UPT SMPN 2 Gandusari (Mode Demonstrasi)', 75, 25, 20, 25, 30, 1);
+  ).run('UPT SMPN 2 Gandusari', 75, 25, 20, 25, 30, 1);
 
   // Default Moodle config (Demo Mode, no fake connection claim!)
   db.prepare(
@@ -1142,4 +1142,120 @@ export function seedDatabaseIfEmpty(): void {
   db.prepare(
     "INSERT INTO notifications (user_id, title, message, category) VALUES (?, 'Tersedia AI Learning Assistant', 'Gunakan Asisten Belajar AI pada setiap modul untuk rangkuman, penjelasan ulang, dan latihan tambahan sesuai materi guru.', 'Pembelajaran')"
   ).run(s7Uid);
+}
+
+export const SUBJECT_ADMIN_ACCOUNTS: Array<{
+  code: string;
+  email: string;
+  adminName: string;
+  initials: string;
+}> = [
+  { code: 'BIN', email: 'admin.bindo@smpn2.id', adminName: 'Admin Mapel Bahasa Indonesia', initials: 'BI' },
+  { code: 'PAI', email: 'admin.pai@smpn2.id', adminName: 'Admin Mapel Pendidikan Agama Islam', initials: 'PI' },
+  { code: 'PAH', email: 'admin.pah@smpn2.id', adminName: 'Admin Mapel Pendidikan Agama Hindu', initials: 'PH' },
+  { code: 'PAB', email: 'admin.pab@smpn2.id', adminName: 'Admin Mapel Pendidikan Agama Buddha', initials: 'PB' },
+  { code: 'PAKAT', email: 'admin.pakat@smpn2.id', adminName: 'Admin Mapel Pendidikan Agama Katolik', initials: 'PK' },
+  { code: 'PAKRIS', email: 'admin.pakris@smpn2.id', adminName: 'Admin Mapel Pendidikan Agama Kristen Protestan', initials: 'PR' },
+  { code: 'IPS', email: 'admin.ips@smpn2.id', adminName: 'Admin Mapel IPS', initials: 'IS' },
+  { code: 'PPKN', email: 'admin.ppkn@smpn2.id', adminName: 'Admin Mapel Pendidikan Pancasila', initials: 'PP' },
+  { code: 'BJAWA', email: 'admin.bjawa@smpn2.id', adminName: 'Admin Mapel Bahasa Jawa', initials: 'BJ' },
+  { code: 'IPA', email: 'admin.ipa@smpn2.id', adminName: 'Admin Mapel IPA', initials: 'IP' },
+  { code: 'BIG', email: 'admin.bing@smpn2.id', adminName: 'Admin Mapel Bahasa Inggris', initials: 'IG' },
+  { code: 'PJOK', email: 'admin.pjok@smpn2.id', adminName: 'Admin Mapel PJOK', initials: 'PJ' },
+  { code: 'MTK', email: 'admin.mtk@smpn2.id', adminName: 'Admin Mapel Matematika', initials: 'MT' },
+  { code: 'INF', email: 'admin.inf@smpn2.id', adminName: 'Admin Mapel Informatika', initials: 'IF' },
+  { code: 'SBK', email: 'admin.sbk@smpn2.id', adminName: 'Admin Mapel Seni Budaya', initials: 'SB' },
+  { code: 'PKY', email: 'admin.prakarya@smpn2.id', adminName: 'Admin Mapel Prakarya', initials: 'PY' },
+];
+
+export const SUBJECT_ADMIN_DEFAULT_PASSWORD = 'MapelSmpn2#2026';
+
+export function ensureSchoolProductionSetup(): void {
+  const alreadyRolledOut = db
+    .prepare("SELECT value FROM system_settings WHERE key = 'production_rollout_v1'")
+    .get() as { value: string } | undefined;
+
+  if (!alreadyRolledOut) {
+    // Stop Demo Mode on login portal & switch to real school mode
+    db.prepare("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('show_demo_accounts', 'false')").run();
+    db.prepare("UPDATE grading_policies SET school_name = 'UPT SMPN 2 Gandusari' WHERE id = 1").run();
+    db.prepare(
+      "UPDATE users SET name = 'Administrator Utama UPT SMPN 2 Gandusari', is_demo = 0 WHERE email = 'admin@smpdigital.sch.id'"
+    ).run();
+    db.prepare("UPDATE users SET name = 'Kepala Sekolah UPT SMPN 2 Gandusari', is_demo = 0 WHERE email = 'kepsek@smpdigital.sch.id'").run();
+    db.prepare("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('production_rollout_v1', 'true')").run();
+  }
+
+  const subjects = db
+    .prepare('SELECT id, code, name, is_religion, religion_name FROM subjects ORDER BY id ASC')
+    .all() as Array<{
+    id: number;
+    code: string;
+    name: string;
+    is_religion: number;
+    religion_name: string | null;
+  }>;
+
+  if (subjects.length === 0) return;
+
+  const subjectAdminHash = hashPassword(SUBJECT_ADMIN_DEFAULT_PASSWORD);
+  const tx = db.transaction(() => {
+    subjects.forEach((subj, idx) => {
+      const cfg = SUBJECT_ADMIN_ACCOUNTS.find((a) => a.code === subj.code);
+      const email = cfg?.email || `admin.${subj.code.toLowerCase()}@smpn2.id`;
+      const adminName = cfg?.adminName || `Admin Mapel ${subj.name}`;
+      const initials = cfg?.initials || subj.code.slice(0, 2).toUpperCase();
+
+      const existingUser = db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(email) as
+        | { id: number }
+        | undefined;
+
+      let uid: number;
+      if (!existingUser) {
+        uid = Number(
+          db
+            .prepare(
+              "INSERT INTO users (name, email, password_hash, role_code, is_demo, is_active, avatar_initials) VALUES (?, ?, ?, 'GURU', 0, 1, ?)"
+            )
+            .run(adminName, email, subjectAdminHash, initials).lastInsertRowid
+        );
+      } else {
+        uid = existingUser.id;
+      }
+
+      const existingTeacher = db
+        .prepare('SELECT id, subject_id FROM teachers WHERE user_id = ?')
+        .get(uid) as { id: number; subject_id: number | null } | undefined;
+
+      let teacherId: number;
+      if (!existingTeacher) {
+        const nip = `202616${String(idx + 1).padStart(4, '0')}`;
+        teacherId = Number(
+          db
+            .prepare('INSERT INTO teachers (user_id, nip, specialty, subject_id, religion_scope) VALUES (?, ?, ?, ?, ?)')
+            .run(uid, nip, `${subj.name} (Kelas VII–IX)`, subj.id, subj.religion_name || null).lastInsertRowid
+        );
+      } else {
+        teacherId = existingTeacher.id;
+        if (existingTeacher.subject_id !== subj.id) {
+          db.prepare('UPDATE teachers SET subject_id = ?, specialty = ?, religion_scope = ? WHERE id = ?').run(
+            subj.id,
+            `${subj.name} (Kelas VII–IX)`,
+            subj.religion_name || null,
+            teacherId
+          );
+        }
+      }
+
+      // Assign all grade 7, 8, and 9 courses of this subject to its Subject Admin if not yet assigned to a subject-specific admin
+      db.prepare(
+        `UPDATE courses
+         SET teacher_id = ?
+         WHERE subject_id = ?
+           AND teacher_id NOT IN (SELECT id FROM teachers WHERE subject_id = ?)`
+      ).run(teacherId, subj.id, subj.id);
+    });
+  });
+
+  tx();
 }

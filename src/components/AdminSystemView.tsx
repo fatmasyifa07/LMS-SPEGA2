@@ -10,7 +10,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
-import { api } from '../api';
+import { api, downloadBinaryFile, downloadTextFile } from '../api';
 import { AuthUser } from '../types';
 
 interface AdminSystemViewProps {
@@ -48,6 +48,11 @@ export const AdminSystemView: React.FC<AdminSystemViewProps> = ({ user, onRefres
 
   // Portal mode (Demo vs Sekolah Aktif)
   const [showDemoAccounts, setShowDemoAccounts] = useState<boolean>(true);
+  const [zipDownloading, setZipDownloading] = useState(false);
+  const [rosterSummary, setRosterSummary] = useState<{ available: boolean; count: number } | null>(null);
+  const [universalStudentPassword, setUniversalStudentPassword] = useState('Smpn2Gandusari2026!');
+  const [rosterZipDownloading, setRosterZipDownloading] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState<string | null>(null);
 
   // New user form
   const [newName, setNewName] = useState('');
@@ -100,6 +105,12 @@ export const AdminSystemView: React.FC<AdminSystemViewProps> = ({ user, onRefres
         }
       })
       .catch(() => null);
+    if (user.role_code === 'ADMIN') {
+      api
+        .get<{ available: boolean; count: number }>('/api/admin/students-roster-summary')
+        .then((r) => setRosterSummary(r))
+        .catch(() => null);
+    }
   };
 
   useEffect(() => {
@@ -154,15 +165,72 @@ export const AdminSystemView: React.FC<AdminSystemViewProps> = ({ user, onRefres
     setMessage(null);
     setErrorMsg(null);
     setBulkResult(null);
+    setBulkProgress(null);
     try {
-      const res = await api.post<{ created: number; skipped: number; errors: string[] }>('/api/admin/users/bulk-csv', {
-        csvText,
-      });
-      setBulkResult(res);
-      setMessage(`Impor CSV selesai: ${res.created} akun dibuat, ${res.skipped} email sudah terdaftar dilewati.`);
+      const allLines = csvText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      const hasHeader = allLines[0]?.toLowerCase().startsWith('name,') || allLines[0]?.toLowerCase().startsWith('name;');
+      const dataLines = hasHeader ? allLines.slice(1) : allLines;
+      const chunkSize = 120;
+
+      if (dataLines.length <= chunkSize) {
+        const res = await api.post<{ created: number; skipped: number; errors: string[] }>('/api/admin/users/bulk-csv', {
+          csvText,
+        });
+        setBulkResult(res);
+        setMessage(`Impor CSV selesai: ${res.created} akun dibuat, ${res.skipped} email sudah terdaftar dilewati.`);
+      } else {
+        const totalChunks = Math.ceil(dataLines.length / chunkSize);
+        let totalCreated = 0;
+        let totalSkipped = 0;
+        const allErrors: string[] = [];
+
+        for (let i = 0; i < totalChunks; i++) {
+          setBulkProgress(`Mengimpor kelompok ${i + 1} dari ${totalChunks} (${Math.min((i + 1) * chunkSize, dataLines.length)}/${dataLines.length} baris)...`);
+          const slice = dataLines.slice(i * chunkSize, (i + 1) * chunkSize);
+          const payloadText = hasHeader ? [allLines[0], ...slice].join('\n') : slice.join('\n');
+          const res = await api.post<{ created: number; skipped: number; errors: string[] }>('/api/admin/users/bulk-csv', {
+            csvText: payloadText,
+          });
+          totalCreated += res.created;
+          totalSkipped += res.skipped;
+          allErrors.push(...res.errors);
+        }
+
+        setBulkResult({ created: totalCreated, skipped: totalSkipped, errors: allErrors });
+        setMessage(`Impor massal selesai: ${totalCreated} akun dibuat, ${totalSkipped} email sudah terdaftar dilewati.`);
+      }
       loadAdminData();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal mengimpor CSV.');
+    } finally {
+      setBulkProgress(null);
+    }
+  };
+
+  const handleRosterZipDownload = async () => {
+    setMessage(null);
+    setErrorMsg(null);
+    if (universalStudentPassword.trim().length < 8) {
+      setErrorMsg('Password universal siswa minimal 8 karakter.');
+      return;
+    }
+    setRosterZipDownloading(true);
+    try {
+      const encodedPwd = encodeURIComponent(universalStudentPassword.trim());
+      await downloadBinaryFile(
+        `/api/admin/export-students-accounts-zip?password=${encodedPwd}`,
+        'akun_923_siswa_upt_smpn2_gandusari.zip'
+      );
+      setMessage(
+        `Paket 923 akun siswa (Password Universal: ${universalStudentPassword.trim()}) berhasil diunduh! Ekstrak ZIP lalu unggah 6 file CSV batch ke menu Impor Massal di website Railway Anda.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengunduh paket akun siswa.');
+    } finally {
+      setRosterZipDownloading(false);
     }
   };
 
@@ -266,6 +334,33 @@ export const AdminSystemView: React.FC<AdminSystemViewProps> = ({ user, onRefres
     a.click();
     URL.revokeObjectURL(url);
     setMessage('Cadangan data JSON berhasil diunduh.');
+  };
+
+  const handleProjectZipDownload = async () => {
+    setMessage(null);
+    setErrorMsg(null);
+    setZipDownloading(true);
+    try {
+      await downloadBinaryFile('/api/admin/export-project-zip', 'lms-upt-smpn2-gandusari.zip');
+      setMessage(
+        'Paket kode sumber (.zip) berisi Dockerfile, railway.toml, package.json, src/, server/, dan sampul berhasil diunduh. Ekstrak lalu unggah isinya ke GitHub branch main.'
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengunduh paket kode proyek.');
+    } finally {
+      setZipDownloading(false);
+    }
+  };
+
+  const handleSubjectAdminsCsvDownload = async () => {
+    setMessage(null);
+    setErrorMsg(null);
+    try {
+      await downloadTextFile('/api/admin/export-subject-admins-csv', 'daftar_16_admin_mapel_upt_smpn2_gandusari.csv');
+      setMessage('Daftar 16 akun Admin Mata Pelajaran (akses Kelas VII, VIII & IX) berhasil diunduh.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengunduh daftar 16 admin mapel.');
+    }
   };
 
   return (
@@ -380,6 +475,62 @@ export const AdminSystemView: React.FC<AdminSystemViewProps> = ({ user, onRefres
                 Mode Sekolah Aktif
               </button>
             </div>
+          </div>
+
+          {rosterSummary?.available && (
+            <div className="p-5 rounded-xl bg-blue-50 border border-blue-200 space-y-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Download className="w-4 h-4 text-blue-700" />
+                  <span>Paket Akun Siap Pakai: {rosterSummary.count} Siswa UPT SMPN 2 Gandusari (VII–IX)</span>
+                </h2>
+                <p className="text-xs text-slate-700 mt-1">
+                  Berisi nama lengkap, email login singkat (contoh <code className="font-mono">adira.7a@smpn2.id</code>), password universal, daftar Excel untuk dibagikan ke wali kelas/siswa, serta 6 file CSV batch siap impor ke website Railway.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                <div className="flex-1 max-w-xs">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Password Universal Siswa (min. 8 karakter)
+                  </label>
+                  <input
+                    type="text"
+                    value={universalStudentPassword}
+                    onChange={(e) => setUniversalStudentPassword(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono border border-blue-300 rounded-lg bg-white"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={rosterZipDownloading}
+                  onClick={handleRosterZipDownload}
+                  className="px-4 py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{rosterZipDownloading ? 'Menyiapkan ZIP Siswa...' : `Unduh Paket Akun ${rosterSummary.count} Siswa (.zip)`}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Users className="w-4 h-4 text-blue-700" />
+                <span>16 Admin / Koordinator Mata Pelajaran (Akses Kelas VII, VIII &amp; IX)</span>
+              </h2>
+              <p className="text-xs text-slate-600 mt-1">
+                Setiap mata pelajaran memiliki akun khusus (<code className="font-mono">admin.bindo@smpn2.id</code>, <code className="font-mono">admin.mtk@smpn2.id</code>, <code className="font-mono">admin.ipa@smpn2.id</code>, dst.) dengan akses penuh ke seluruh rombel Kelas VII, VIII, dan IX sesuai mapelnya. Password awal: <code className="font-mono font-semibold">MapelSmpn2#2026</code>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleSubjectAdminsCsvDownload}
+              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Unduh Daftar 16 Admin Mapel (.csv)</span>
+            </button>
           </div>
 
           <form onSubmit={handleCreateUser} className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
@@ -521,9 +672,10 @@ export const AdminSystemView: React.FC<AdminSystemViewProps> = ({ user, onRefres
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="submit"
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                disabled={Boolean(bulkProgress)}
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold rounded-lg cursor-pointer"
               >
-                Jalankan Impor CSV
+                {bulkProgress || 'Jalankan Impor CSV'}
               </button>
               {bulkResult && (
                 <p className="text-xs text-slate-700 font-mono tabular-nums">
@@ -706,6 +858,27 @@ export const AdminSystemView: React.FC<AdminSystemViewProps> = ({ user, onRefres
             </button>
           </div>
 
+          <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Globe className="w-4 h-4 text-blue-700" />
+                <span>Paket Kode Sumber Proyek (.zip) untuk GitHub &amp; Railway</span>
+              </h2>
+              <p className="text-xs text-slate-700 mt-1">
+                Berisi seluruh kode aplikasi bersih (<code className="font-mono">package.json</code>, <code className="font-mono">Dockerfile</code>, <code className="font-mono">railway.toml</code>, <code className="font-mono">src/</code>, <code className="font-mono">server/</code>, <code className="font-mono">public/</code>) tanpa data uji lokal. Ekstrak lalu unggah isinya ke branch <code className="font-mono">main</code> GitHub.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={zipDownloading}
+              onClick={handleProjectZipDownload}
+              className="px-4 py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>{zipDownloading ? 'Menyiapkan ZIP...' : 'Unduh Kode Proyek (.zip)'}</span>
+            </button>
+          </div>
+
           <div className="bg-white border border-slate-200 rounded-xl p-6">
             <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-blue-700" />
@@ -777,7 +950,7 @@ export const AdminSystemView: React.FC<AdminSystemViewProps> = ({ user, onRefres
             </ol>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-2.5">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <BookText className="w-4 h-4 text-blue-700" />
               <span>2. Hosting Cloud Mandiri (Railway / Render / VPS / Domain Bebas)</span>
@@ -785,6 +958,22 @@ export const AdminSystemView: React.FC<AdminSystemViewProps> = ({ user, onRefres
             <p className="text-slate-600 text-xs leading-relaxed">
               Jika ingin hosting mandiri di Railway, Fly.io, Render, atau VPS memakai <code className="font-mono">Dockerfile</code> (bisa pakai subdomain gratis bawaan penyedia cloud atau domain murah seperti <code className="font-mono">.my.id</code> / <code className="font-mono">.com</code>):
             </p>
+            {user.role_code === 'ADMIN' && (
+              <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-slate-700">
+                  Butuh paket kode bersih untuk diunggah ke GitHub branch <code className="font-mono">main</code>?
+                </span>
+                <button
+                  type="button"
+                  disabled={zipDownloading}
+                  onClick={handleProjectZipDownload}
+                  className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{zipDownloading ? 'Menyiapkan ZIP...' : 'Unduh Kode Proyek (.zip)'}</span>
+                </button>
+              </div>
+            )}
             <pre className="p-3 rounded-lg bg-slate-900 text-slate-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
 {`docker build -t lms-smpn2-gandusari .
 docker run -d --name lms-sekolah --restart unless-stopped \\

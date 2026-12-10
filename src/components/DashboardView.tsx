@@ -57,7 +57,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ user, onNavigate }
 
   const roleSubtitle: Record<string, string> = {
     SISWA: `Kelas ${user.class_name || '-'} · Jenjang Kelas ${user.grade_level === 7 ? 'VII' : user.grade_level === 8 ? 'VIII' : 'IX'} · Agama ${user.religion || '-'}`,
-    GURU: `Guru Pengampu · ${user.religion_scope ? `Khusus ${user.religion_scope}` : 'Mata Pelajaran Kurikulum Nasional'}`,
+    GURU: user.subject_name
+      ? `Admin / Guru Mata Pelajaran · ${user.subject_name} (Kelas VII–IX)`
+      : `Guru Pengampu · ${user.religion_scope ? `Khusus ${user.religion_scope}` : 'Mata Pelajaran Kurikulum Nasional'}`,
     KEPSEK: 'Monitoring Akademik & Ketercapaian Kurikulum Sekolah',
     ADMIN: 'Konsol Pengelolaan Akademik, Pengguna & Integrasi Moodle',
     ORTU: 'Pemantauan Progres Belajar & Rekap Nilai Putra/Putri',

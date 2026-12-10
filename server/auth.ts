@@ -59,6 +59,8 @@ export interface AuthUser {
   class_id?: number;
   class_name?: string;
   teacher_id?: number;
+  subject_id?: number | null;
+  subject_name?: string | null;
   religion_scope?: string | null;
   parent_student_id?: number;
 }
@@ -155,11 +157,20 @@ export function loadFullUser(userId: number): AuthUser | null {
     }
   } else if (user.role_code === 'GURU') {
     const t = db
-      .prepare('SELECT id as teacher_id, religion_scope FROM teachers WHERE user_id = ?')
-      .get(user.id) as { teacher_id: number; religion_scope: string | null } | undefined;
+      .prepare(
+        `SELECT t.id as teacher_id, t.religion_scope, t.subject_id, s.name as subject_name
+         FROM teachers t
+         LEFT JOIN subjects s ON t.subject_id = s.id
+         WHERE t.user_id = ?`
+      )
+      .get(user.id) as
+      | { teacher_id: number; religion_scope: string | null; subject_id: number | null; subject_name: string | null }
+      | undefined;
     if (t) {
       full.teacher_id = t.teacher_id;
       full.religion_scope = t.religion_scope;
+      full.subject_id = t.subject_id;
+      full.subject_name = t.subject_name;
     }
   } else if (user.role_code === 'ORTU') {
     const p = db
@@ -218,13 +229,14 @@ export function requireRole(...allowedRoles: AuthUser['role_code'][]) {
 export function canUserAccessCourse(user: AuthUser, courseId: number): boolean {
   const course = db
     .prepare(
-      `SELECT c.id, c.grade_level, c.class_id, c.teacher_id, s.is_religion, s.religion_name
+      `SELECT c.id, c.subject_id, c.grade_level, c.class_id, c.teacher_id, s.is_religion, s.religion_name
        FROM courses c
        JOIN subjects s ON c.subject_id = s.id
        WHERE c.id = ?`
     )
     .get(courseId) as {
       id: number;
+      subject_id: number;
       grade_level: number;
       class_id: number;
       teacher_id: number;
@@ -243,7 +255,9 @@ export function canUserAccessCourse(user: AuthUser, courseId: number): boolean {
     if (course.is_religion && user.religion_scope && course.religion_name !== user.religion_scope) {
       return false;
     }
-    // Check if teacher owns course or teaches in general (allow assigned courses)
+    if (user.subject_id && course.subject_id === user.subject_id) {
+      return true;
+    }
     return course.teacher_id === user.teacher_id;
   }
 
