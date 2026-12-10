@@ -1,0 +1,6 @@
+{
+  "name": "SMP Digital Learning Management System",
+  "description": "Platform LMS SMP terintegrasi berbasis arsitektur Moodle untuk Kelas VII, VIII, dan IX sesuai Kurikulum Nasional Kemendikdasmen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
