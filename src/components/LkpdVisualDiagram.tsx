@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Eye, Layers, Ruler, SlidersHorizontal } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, CopyCheck, Eye, GitBranch, Layers, Network, Ruler, Search, SlidersHorizontal, XCircle } from 'lucide-react';
 
 interface LkpdVisualDiagramProps {
   subjectCode?: string;
@@ -8,7 +8,10 @@ interface LkpdVisualDiagramProps {
   gradeLevel?: number;
   chapterNumber?: number;
   compact?: boolean;
+  onPopulateObservationRows?: (rows: Array<[string, string, string, string]>) => void;
 }
+
+const INF9_BS_ARRAY = [12, 18, 24, 31, 39, 45, 52, 64, 73, 81, 90] as const;
 
 type DomainKind =
   | 'IPA'
@@ -42,13 +45,111 @@ export const LkpdVisualDiagram: React.FC<LkpdVisualDiagramProps> = ({
   gradeLevel,
   chapterNumber,
   compact = false,
+  onPopulateObservationRows,
 }) => {
   const domain = resolveDomain(subjectCode);
+  const isInf9Bab1 = domain === 'INF' && gradeLevel === 9 && (chapterNumber === undefined || chapterNumber === 1);
 
   // Interactive parameters so every LKPD visual is inspectable and alive
   const [ipaVolume, setIpaVolume] = useState<number>(60);
   const [mtkScale, setMtkScale] = useState<number>(3);
   const [activeStage, setActiveStage] = useState<number>(0);
+
+  // Specialized INF Grade 9 Chapter 1 LKPD Simulator State
+  const [infTab, setInfTab] = useState<'rule' | 'binary' | 'compare'>('rule');
+  const [rulePr, setRulePr] = useState<boolean>(true);
+  const [ruleChore, setRuleChore] = useState<boolean>(true);
+  const [ruleWeather, setRuleWeather] = useState<boolean>(true);
+  const [bsTarget, setBsTarget] = useState<number>(64);
+  const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
+
+  const infRuleResult = useMemo(() => {
+    if (!rulePr) {
+      return {
+        allowed: false,
+        path: 'Root: Cek PR -> Tidak -> Leaf: Tidak Boleh Main',
+        verdict: 'TIDAK BOLEH MAIN',
+      };
+    }
+    if (!ruleChore) {
+      return {
+        allowed: false,
+        path: 'Root: Cek PR (Ya) -> Tugas Rumah (Tidak) -> Leaf: Tidak Boleh Main',
+        verdict: 'TIDAK BOLEH MAIN',
+      };
+    }
+    if (!ruleWeather) {
+      return {
+        allowed: false,
+        path: 'Root: Cek PR (Ya) -> Tugas Rumah (Ya) -> Cuaca Cerah (Tidak) -> Leaf: Tidak Boleh Main',
+        verdict: 'TIDAK BOLEH MAIN',
+      };
+    }
+    return {
+      allowed: true,
+      path: 'Root: Cek PR (Ya) -> Tugas Rumah (Ya) -> Cuaca Cerah (Ya) -> Leaf: Boleh Main',
+      verdict: 'BOLEH MAIN',
+    };
+  }, [rulePr, ruleChore, ruleWeather]);
+
+  const infBsTrace = useMemo(() => {
+    const visited: Array<{ mid: number; val: number; dir: string }> = [];
+    let low = 0;
+    let high = INF9_BS_ARRAY.length - 1;
+    let found = false;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const val = INF9_BS_ARRAY[mid];
+      if (val === bsTarget) {
+        visited.push({ mid, val, dir: 'Cocok' });
+        found = true;
+        break;
+      }
+      if (val < bsTarget) {
+        visited.push({ mid, val, dir: 'Ke Kanan' });
+        low = mid + 1;
+      } else {
+        visited.push({ mid, val, dir: 'Ke Kiri' });
+        high = mid - 1;
+      }
+    }
+    const idx = INF9_BS_ARRAY.indexOf(bsTarget as (typeof INF9_BS_ARRAY)[number]);
+    const linearChecks = idx >= 0 ? idx + 1 : INF9_BS_ARRAY.length;
+    return { visited, found, linearChecks };
+  }, [bsTarget]);
+
+  const handleCopySimulationToTable = () => {
+    if (!onPopulateObservationRows) return;
+    const midChain = infBsTrace.visited.map((v) => `Mid[${v.mid}]=${v.val}`).join(' -> ');
+    const rows: Array<[string, string, string, string]> = [
+      [
+        '1',
+        `Aturan Gambar 1.11 (PR=${rulePr ? 'Ya' : 'Tidak'}, Tugas=${ruleChore ? 'Ya' : 'Tidak'}, Cuaca=${ruleWeather ? 'Cerah' : 'Hujan'})`,
+        'Tree (Pohon Keputusan)',
+        `${infRuleResult.path} (Hasil: ${infRuleResult.verdict})`,
+      ],
+      [
+        '2',
+        `Cari angka ${bsTarget} di [12..90] terurut (11 data)`,
+        'Binary Search',
+        `${infBsTrace.visited.length} cek (${midChain}) · ${infBsTrace.found ? 'Ketemu' : 'Tidak Ada'} (Linear butuh ${infBsTrace.linearChecks} cek)`,
+      ],
+      [
+        '3',
+        'Rute pengangkutan sampah antar TPS / jaringan pertemanan',
+        'Graph (Graf)',
+        'Simpul & sisi bebas (bisa 2 arah & membentuk siklus kembali ke TPS awal)',
+      ],
+      [
+        '4',
+        'Daftar absen 6 siswa masih acak & dicari 1 kali',
+        'Linear Search',
+        'Periksa urut indeks 0..5 tanpa perlu biaya pengurutan awal',
+      ],
+    ];
+    onPopulateObservationRows(rows);
+    setCopiedNotice('4 baris hasil uji simulasi berhasil disalin ke Tabel Pengamatan di bawah.');
+  };
 
   const gradeRoman = gradeLevel === 7 ? 'VII' : gradeLevel === 8 ? 'VIII' : gradeLevel === 9 ? 'IX' : 'D';
 
@@ -442,6 +543,90 @@ export const LkpdVisualDiagram: React.FC<LkpdVisualDiagramProps> = ({
     );
   };
 
+  if (compact && isInf9Bab1) {
+    return (
+      <div className="rounded-lg border-2 border-[#1d2a5a] bg-[#fcfaf4] p-3 overflow-hidden">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#1d2a5a] mb-2">
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Eye className="w-3.5 h-3.5 text-[#006aa8] shrink-0" />
+            <span className="truncate">Pratinjau Lab LKPD · Tree, Graph &amp; Binary Search</span>
+          </span>
+          <span className="font-mono text-[#d00074] shrink-0">Bab I · Kelas IX</span>
+        </div>
+        <svg viewBox="0 0 640 155" className="w-full h-auto" role="img" aria-label="Pratinjau Lab LKPD Informatika Kelas IX Bab 1">
+          <rect width="640" height="155" rx="8" fill="#f7f3ea" />
+          {/* Card 1: Rule Tree */}
+          <rect x="14" y="14" width="194" height="127" rx="6" fill="#ffffff" stroke="#1d2a5a" strokeWidth="1.8" />
+          <text x="26" y="34" fontSize="10" fontWeight="800" fill="#006aa8" fontFamily="monospace">
+            1. POHON ATURAN (GBR 1.11)
+          </text>
+          <circle cx="111" cy="58" r="12" fill="#ffe800" stroke="#1d2a5a" strokeWidth="1.6" />
+          <text x="111" y="61" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#1d2a5a">
+            PR?
+          </text>
+          <line x1="101" y1="68" x2="72" y2="96" stroke="#1d2a5a" strokeWidth="1.6" />
+          <line x1="121" y1="68" x2="150" y2="96" stroke="#1d2a5a" strokeWidth="1.6" />
+          <rect x="34" y="96" width="66" height="22" rx="4" fill="#fce6f2" stroke="#1d2a5a" strokeWidth="1.4" />
+          <text x="67" y="110" textAnchor="middle" fontSize="8" fontWeight="700" fill="#1d2a5a">
+            Tidak Main
+          </text>
+          <rect x="118" y="96" width="76" height="22" rx="4" fill="#dcf5e8" stroke="#1d2a5a" strokeWidth="1.4" />
+          <text x="156" y="110" textAnchor="middle" fontSize="8" fontWeight="700" fill="#136f45">
+            Cek Lanjut
+          </text>
+          <text x="26" y="133" fontSize="8.5" fill="#3d4775">
+            Root → Cabang → Leaf
+          </text>
+
+          {/* Card 2: Binary Search */}
+          <rect x="223" y="14" width="194" height="127" rx="6" fill="#ffffff" stroke="#1d2a5a" strokeWidth="1.8" />
+          <text x="235" y="34" fontSize="10" fontWeight="800" fill="#d00074" fontFamily="monospace">
+            2. BINARY SEARCH [12..90]
+          </text>
+          {[12, 31, 45, 64, 81, 90].map((v, idx) => (
+            <g key={v} transform={`translate(${235 + idx * 28}, 52)`}>
+              <rect
+                x="0"
+                y="0"
+                width="24"
+                height="26"
+                rx="3"
+                fill={v === 64 ? '#136f45' : v === 45 ? '#ffe800' : '#e4f2fc'}
+                stroke="#1d2a5a"
+                strokeWidth="1.4"
+              />
+              <text x="12" y="16.5" textAnchor="middle" fontSize="9" fontWeight="800" fill={v === 64 ? '#ffffff' : '#1d2a5a'}>
+                {v}
+              </text>
+            </g>
+          ))}
+          <text x="235" y="102" fontSize="9.5" fontWeight="700" fill="#1d2a5a">
+            Cari 64: cukup 4 cek (vs Linear 8)
+          </text>
+          <rect x="235" y="112" width="72" height="10" rx="2" fill="#006aa8" />
+          <rect x="235" y="125" width="144" height="10" rx="2" fill="#d00074" />
+
+          {/* Card 3: Graph vs Tree */}
+          <rect x="432" y="14" width="194" height="127" rx="6" fill="#ffffff" stroke="#1d2a5a" strokeWidth="1.8" />
+          <text x="444" y="34" fontSize="10" fontWeight="800" fill="#136f45" fontFamily="monospace">
+            3. GRAPH (RUTE / JARINGAN)
+          </text>
+          <line x1="472" y1="68" x2="546" y2="56" stroke="#1d2a5a" strokeWidth="1.8" />
+          <line x1="546" y1="56" x2="578" y2="108" stroke="#d00074" strokeWidth="2" />
+          <line x1="472" y1="68" x2="510" y2="114" stroke="#1d2a5a" strokeWidth="1.8" />
+          <line x1="510" y1="114" x2="546" y2="56" stroke="#1d2a5a" strokeWidth="1.8" />
+          <circle cx="472" cy="68" r="11" fill="#ffe800" stroke="#1d2a5a" strokeWidth="1.6" />
+          <circle cx="546" cy="56" r="11" fill="#fce6f2" stroke="#1d2a5a" strokeWidth="1.6" />
+          <circle cx="578" cy="108" r="11" fill="#e4f2fc" stroke="#1d2a5a" strokeWidth="1.6" />
+          <circle cx="510" cy="114" r="11" fill="#dcf5e8" stroke="#1d2a5a" strokeWidth="1.6" />
+          <text x="444" y="133" fontSize="8.5" fill="#3d4775">
+            Bebas arah &amp; boleh membentuk siklus
+          </text>
+        </svg>
+      </div>
+    );
+  }
+
   if (compact) {
     return (
       <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 overflow-hidden">
@@ -454,6 +639,196 @@ export const LkpdVisualDiagram: React.FC<LkpdVisualDiagramProps> = ({
         </div>
         {renderSvg()}
       </div>
+    );
+  }
+
+  if (isInf9Bab1) {
+    return (
+      <section className="bg-[#fcfaf4] border-2 border-[#1d2a5a] rounded-xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1d2a5a]/25 pb-3">
+          <div>
+            <p className="text-xs font-mono font-bold text-[#006aa8] uppercase">
+              Lab Simulasi LKPD Bab I · Informatika Kelas IX
+            </p>
+            <h3 className="text-sm sm:text-base font-extrabold text-[#1d2a5a] mt-0.5">
+              Simulasi Tree Aturan, Binary Search &amp; Tree vs Graph
+            </h3>
+            <p className="text-xs text-[#3d4775] mt-0.5">
+              Uji kondisi aturan dan pencarian data di sini, lalu salin hasilnya langsung ke Tabel Pengamatan Digital.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 shrink-0">
+            {(
+              [
+                ['rule', '1. Pohon Aturan'],
+                ['binary', '2. Binary Search'],
+                ['compare', '3. Tree vs Graph'],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setInfTab(k)}
+                className={`px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg border-2 border-[#1d2a5a] cursor-pointer ${
+                  infTab === k ? 'bg-[#1d2a5a] text-white' : 'bg-white text-[#1d2a5a]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {infTab === 'rule' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+            <div className="space-y-2">
+              {(
+                [
+                  ['PR Sekolah Selesai?', rulePr, setRulePr],
+                  ['Tugas Rumah Beres?', ruleChore, setRuleChore],
+                  ['Cuaca Cerah?', ruleWeather, setRuleWeather],
+                ] as const
+              ).map(([label, val, setter]) => (
+                <div key={label} className="flex items-center justify-between gap-2 bg-white border border-[#1d2a5a]/40 rounded-lg px-3 py-2">
+                  <span className="text-xs font-semibold text-[#1d2a5a]">{label}</span>
+                  <div className="inline-flex border border-[#1d2a5a] rounded overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setter(true)}
+                      className={`px-2.5 py-1 text-xs font-mono font-bold cursor-pointer ${
+                        val ? 'bg-[#006aa8] text-white' : 'bg-white text-[#1d2a5a]'
+                      }`}
+                    >
+                      Ya
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setter(false)}
+                      className={`px-2.5 py-1 text-xs font-mono font-bold border-l border-[#1d2a5a] cursor-pointer ${
+                        !val ? 'bg-[#ffe800] text-[#1d2a5a]' : 'bg-white text-[#1d2a5a]'
+                      }`}
+                    >
+                      Tidak
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-white border-2 border-[#1d2a5a] rounded-lg p-3.5 space-y-2">
+              <p className="font-mono text-[11px] font-bold uppercase text-[#3d4775]">Hasil Daun (Leaf) Gambar 1.11</p>
+              <div
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded border-2 border-[#1d2a5a] text-xs font-extrabold ${
+                  infRuleResult.allowed ? 'bg-[#136f45] text-white' : 'bg-[#ff52b4] text-[#1d2a5a]'
+                }`}
+              >
+                {infRuleResult.allowed ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
+                <span>{infRuleResult.verdict}</span>
+              </div>
+              <p className="font-mono text-[11px] text-[#1d2a5a] bg-[#fff8b3] border border-[#1d2a5a]/40 rounded p-2">
+                {infRuleResult.path}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {infTab === 'binary' && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#1d2a5a] inline-flex items-center gap-1.5">
+                <Search className="w-3.5 h-3.5 text-[#006aa8]" />
+                <span>Pilih Target Uji di Daftar Terurut [12..90]:</span>
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {[18, 39, 64, 50].map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setBsTarget(t)}
+                    className={`px-2.5 py-1 text-xs font-mono font-bold rounded border border-[#1d2a5a] cursor-pointer ${
+                      bsTarget === t ? 'bg-[#006aa8] text-white' : 'bg-white text-[#1d2a5a]'
+                    }`}
+                  >
+                    {t === 50 ? '50 (Tidak Ada)' : `Cari ${t}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-6 sm:grid-cols-11 gap-1">
+              {INF9_BS_ARRAY.map((val, idx) => {
+                const hit = infBsTrace.visited.find((v) => v.mid === idx);
+                const isLastMatch = hit && infBsTrace.found && val === bsTarget;
+                return (
+                  <div
+                    key={val}
+                    className={`text-center py-1.5 px-1 rounded border font-mono text-xs font-bold tabular-nums ${
+                      isLastMatch
+                        ? 'bg-[#136f45] text-white border-[#1d2a5a]'
+                        : hit
+                          ? 'bg-[#ffe800] text-[#1d2a5a] border-[#1d2a5a]'
+                          : 'bg-white text-[#1d2a5a] border-slate-300'
+                    }`}
+                  >
+                    <div>{val}</div>
+                    <div className="text-[10px] opacity-75">[{idx}]</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="bg-white border border-[#1d2a5a] rounded-lg p-3 text-xs text-[#1d2a5a] flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Jejak Mid:</strong>{' '}
+                <span className="font-mono">
+                  {infBsTrace.visited.map((v) => `[${v.mid}]=${v.val} (${v.dir})`).join(' → ')}
+                </span>
+              </span>
+              <span className="font-mono font-bold text-[#006aa8] tabular-nums">
+                Binary: {infBsTrace.visited.length} cek vs Linear: {infBsTrace.linearChecks} cek
+              </span>
+            </div>
+          </div>
+        )}
+
+        {infTab === 'compare' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="bg-white border-2 border-[#1d2a5a] rounded-lg p-3 space-y-1.5">
+              <p className="font-bold text-[#006aa8] flex items-center gap-1.5">
+                <GitBranch className="w-3.5 h-3.5" />
+                <span>Tree (Pohon Hierarkis)</span>
+              </p>
+              <p className="text-[#3d4775]">
+                Root berada di atas, cabang turun ke Leaf, setiap simpul punya tepat 1 Parent (kecuali Root), dan <strong>tidak memiliki siklus</strong>. Contoh: Folder komputer, aturan main.
+              </p>
+            </div>
+            <div className="bg-white border-2 border-[#1d2a5a] rounded-lg p-3 space-y-1.5">
+              <p className="font-bold text-[#d00074] flex items-center gap-1.5">
+                <Network className="w-3.5 h-3.5" />
+                <span>Graph (Jaringan Bebas)</span>
+              </p>
+              <p className="text-[#3d4775]">
+                Simpul dan sisi dapat terhubung bebas satu arah maupun dua arah, tidak wajib ada puncak hierarki, dan <strong>boleh membentuk siklus</strong>. Contoh: Rute truk sampah TPS, media sosial.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {onPopulateObservationRows && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1d2a5a]/25">
+            <button
+              type="button"
+              onClick={handleCopySimulationToTable}
+              className="px-3.5 py-2 bg-[#ffe800] hover:bg-[#f5dc00] text-[#1d2a5a] border-2 border-[#1d2a5a] rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <CopyCheck className="w-3.5 h-3.5" />
+              <span>Salin Hasil Simulasi ke Tabel Pengamatan</span>
+            </button>
+            {copiedNotice && <span className="text-xs font-semibold text-[#136f45]">{copiedNotice}</span>}
+          </div>
+        )}
+      </section>
     );
   }
 

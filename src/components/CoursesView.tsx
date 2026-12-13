@@ -19,6 +19,7 @@ import { WorksheetModal } from './WorksheetModal';
 import { ProjectModal } from './ProjectModal';
 import { QuizModal } from './QuizModal';
 import { LkpdVisualDiagram } from './LkpdVisualDiagram';
+import { Inf9Bab1InteractiveLab } from './Inf9Bab1InteractiveLab';
 
 interface CoursesViewProps {
   user: AuthUser;
@@ -44,10 +45,11 @@ export const CoursesView: React.FC<CoursesViewProps> = ({ user, initialCourseId,
   const [semesterTab, setSemesterTab] = useState<'Ganjil' | 'Genap'>('Ganjil');
   const [selectedModuleId, setSelectedModuleId] = useState<number | null>(null);
 
-  // Modals
+  // Modals & Interactive Visual Book
   const [activeWorksheetId, setActiveWorksheetId] = useState<number | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
   const [activeQuizId, setActiveQuizId] = useState<number | null>(null);
+  const [showVisualBook, setShowVisualBook] = useState<boolean>(true);
 
   // Student AI Tutor inside module
   const [aiMode, setAiMode] = useState<'penjelasan' | 'rangkuman' | 'latihan' | 'pembahasan' | 'remedial' | 'pengayaan'>('penjelasan');
@@ -517,6 +519,37 @@ export const CoursesView: React.FC<CoursesViewProps> = ({ user, initialCourseId,
                       gradeLevel={course.grade_level}
                       chapterNumber={activeModule.chapter_number}
                     />
+                  </div>
+                )}
+
+                {course.subject_code === 'INF' && course.grade_level === 9 && activeModule.chapter_number === 1 && (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-[#fff8b3] border-2 border-[#1d2a5a] rounded-xl px-4 py-3">
+                      <div>
+                        <p className="text-xs font-mono font-bold uppercase text-[#006aa8]">
+                          Buku Teks Visual Interaktif · Bab I
+                        </p>
+                        <h3 className="text-sm font-extrabold text-[#1d2a5a]">
+                          Eksplorasi Peta Konsep, Simulasi Aturan Tree, Graph &amp; Binary Search
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowVisualBook((prev) => !prev)}
+                        className="px-3 py-1.5 bg-[#1d2a5a] text-white text-xs font-bold rounded-lg cursor-pointer"
+                      >
+                        {showVisualBook ? 'Ringkas Modul Visual' : 'Tampilkan Modul Visual'}
+                      </button>
+                    </div>
+                    {showVisualBook && (
+                      <Inf9Bab1InteractiveLab
+                        onOpenLkpd={
+                          activeModule.worksheets[0]
+                            ? () => setActiveWorksheetId(activeModule.worksheets[0].id)
+                            : undefined
+                        }
+                      />
+                    )}
                   </div>
                 )}
 

@@ -375,8 +375,24 @@ const SUBJECT_DEFS: SubjectDef[] = [
         { semester: 'Genap', title: 'Algoritma Percabangan Kompleks dan Pengantar Kecerdasan Artifisial', tp: 'Mengembangkan aplikasi kecil dengan struktur kontrol modular serta memahami prinsip kerja data latih pada sistem AI secara etis.', prereq: 'Pemrograman visual blok kelas VII', jp: 9, topic: 'Modularitas Program & Etika Penggunaan AI', summary: 'Menganalisis manfaat, batas akurasi, dan etika verifikasi informasi saat memanfaatkan AI.' },
       ],
       9: [
-        { semester: 'Ganjil', title: 'Integrasi Konten Digital, Analisis Data Multi-Tabel, dan Keamanan Siber', tp: 'Mengintegrasikan visualisasi data ke dalam laporan digital profesional serta mengidentifikasi ancaman phishing dan jejak digital.', prereq: 'Spreadsheet dan keamanan data kelas VIII', jp: 9, topic: 'Visualisasi Data & Perlindungan Jejak Digital', summary: 'Menyajikan data analitik yang akurat dan melindungi privasi digital dari rekayasa sosial.' },
-        { semester: 'Genap', title: 'Proyek Pemecahan Masalah Komputasional dan Kolaborasi Daring', tp: 'Merancang produk digital kolaboratif berbasis algoritma terstruktur untuk memecahkan masalah nyata di lingkungan sekolah.', prereq: 'Modularitas program kelas VIII', jp: 9, topic: 'Capstone Produk Digital Sekolah', summary: 'Menguji, mendokumentasikan, dan mempresentasikan aplikasi/purwarupa hasil karya tim.' },
+        {
+          semester: 'Ganjil',
+          title: 'Berpikir Komputasional dalam Analisis Data',
+          tp: 'Menerapkan empat pilar berpikir komputasional (dekomposisi, pengenalan pola, abstraksi, algoritma), memodelkan data ke dalam struktur Tree dan Graph, serta menjalankan pencarian Binary Search dan Decision Tree secara efisien.',
+          prereq: 'Algoritma percabangan dan pengolahan spreadsheet dasar kelas VII–VIII',
+          jp: 9,
+          topic: 'Struktur Data Tree vs Graph, Binary Search & Decision Tree',
+          summary: 'Menyusun data kompleks secara terstruktur dengan Tree (hierarki Root→Leaf) dan Graph (jaringan), serta memilih Binary Search vs Linear Search sesuai kondisi data.',
+        },
+        {
+          semester: 'Genap',
+          title: 'Proyek Pemecahan Masalah Komputasional dan Kolaborasi Daring',
+          tp: 'Merancang produk digital kolaboratif berbasis algoritma terstruktur untuk memecahkan masalah nyata di lingkungan sekolah.',
+          prereq: 'Berpikir komputasional dalam analisis data semester ganjil',
+          jp: 9,
+          topic: 'Capstone Produk Digital Sekolah',
+          summary: 'Menguji, mendokumentasikan, dan mempresentasikan aplikasi/purwarupa hasil karya tim.',
+        },
       ],
     },
   },
@@ -1258,4 +1274,355 @@ export function ensureSchoolProductionSetup(): void {
   });
 
   tx();
+
+  ensureInf9Chapter1Content();
+}
+
+export function ensureInf9Chapter1Content(): void {
+  const alreadySynced = db
+    .prepare("SELECT value FROM system_settings WHERE key = 'inf9_bab1_bk_v1'")
+    .get() as { value: string } | undefined;
+  if (alreadySynced) return;
+
+  const infSubject = db
+    .prepare("SELECT id, name FROM subjects WHERE code = 'INF' LIMIT 1")
+    .get() as { id: number; name: string } | undefined;
+  if (!infSubject) return;
+
+  const adminUser = db.prepare("SELECT id FROM users WHERE role_code = 'ADMIN' ORDER BY id ASC LIMIT 1").get() as
+    | { id: number }
+    | undefined;
+  const adminUid = adminUser?.id || 1;
+
+  const inf9Courses = db
+    .prepare('SELECT id FROM courses WHERE subject_id = ? AND grade_level = 9')
+    .all(infSubject.id) as Array<{ id: number }>;
+
+  const chapterTitle = 'Berpikir Komputasional dalam Analisis Data';
+  const tpText =
+    'Menerapkan empat pilar berpikir komputasional (dekomposisi, pengenalan pola, abstraksi, algoritma), memodelkan data ke dalam struktur Tree dan Graph, serta menjalankan pencarian Binary Search dan Decision Tree secara efisien.';
+  const prereqText = 'Algoritma percabangan dan pengolahan spreadsheet dasar kelas VII–VIII';
+  const topicTitle = 'Struktur Data Tree vs Graph, Binary Search & Decision Tree';
+  const topicSummary =
+    'Menyusun data kompleks secara terstruktur dengan Tree (hierarki Root→Leaf) dan Graph (jaringan), serta memilih Binary Search vs Linear Search sesuai kondisi data.';
+
+  const conceptMap = [
+    { node: '4 Pilar BK', detail: 'Dekomposisi, Pengenalan Pola, Abstraksi, dan Algoritma sebelum mengolah data.' },
+    { node: 'Struktur Tree', detail: 'Hierarki terbalik Root → Parent → Child → Leaf tanpa siklus (contoh: aturan bermain).' },
+    { node: 'Struktur Graph', detail: 'Jaringan simpul & sisi satu/dua arah yang boleh bersiklus (contoh: rute truk sampah).' },
+    { node: 'Binary & Decision Tree', detail: 'Memangkas separuh data terurut tiap langkah (Mid=(Low+High)/2) & memilih strategi cari.' },
+  ];
+
+  const submaterials = [
+    {
+      subtitle: '1. Empat Pilar BK & Penelusuran Aturan Tree (Gambar 1.11 "Boleh Main atau Tidak?")',
+      body: 'Seperti menyusun piring berjajar menyamping di rak dapur dan mengelompokkan buku di Perpustakaan Raka, berpikir komputasional membantu memecah masalah sampah sekolah (dekomposisi), mengenali pola jenis data, menyaring inti masalah (abstraksi), dan menyusun langkah pasti (algoritma). Pada Aktivitas IK-BK-AD-A02-I, aturan izin bermain dimodelkan sebagai Tree: Root mengecek PR selesai, dilanjutkan cabang Tugas Rumah dan Cuaca Cerah hingga simpul daun (Leaf) "Boleh Main" atau "Tidak Boleh Main".',
+    },
+    {
+      subtitle: '2. Perbandingan Struktur Data Tree (Hierarki) vs Graph (Jaringan)',
+      body: 'Tree berbentuk pohon terbalik dengan tepat 1 Root di puncak, setiap simpul memiliki tepat 1 induk (Parent), mengalir satu arah ke simpul ujung (Leaf), dan tidak pernah membentuk lingkaran (siklus). Sebaliknya, Graph menghubungkan simpul dan sisi secara bebas tanpa hierarki wajib: panah bisa satu arah (mengikuti), dua arah (saling mengikuti seperti Hasan ↔ Ayu), dan boleh membentuk siklus seperti rute truk pengangkutan sampah.',
+    },
+    {
+      subtitle: '3. Algoritma Pencarian: Step-by-Step Binary Search vs Linear Search & Decision Tree',
+      body: 'Saat data sudah terurut (contoh 11 kode rak [12, 18, 24, 31, 39, 45, 52, 64, 73, 81, 90]), Binary Search memeriksa indeks tengah Mid = Math.floor((Low + High) / 2), lalu membuang separuh area yang tidak mungkin memuat target sehingga maksimal hanya butuh 4 langkah dibanding hingga 11 langkah pada Linear Search. Gunakan Decision Tree untuk memilih strategi: Binary Search untuk daftar terurut besar/berulang, Linear Search untuk data kecil/acak sekali cari, Tree untuk hierarki, dan Graph untuk rute jaringan.',
+    },
+  ];
+
+  const supportingTable = {
+    headers: ['Aspek Pembanding', 'Struktur Data Tree', 'Struktur Data Graph'],
+    rows: [
+      ['Bentuk Hubungan', 'Hierarkis (bertingkat dari Root ke Leaf)', 'Jaringan bebas (setara / tanpa tingkat wajib)'],
+      ['Jumlah Induk (Parent)', 'Tepat 1 Parent per simpul (kecuali Root = 0)', 'Tidak ada batasan Parent–Child'],
+      ['Siklus (Cycle)', 'Tidak pernah membentuk lingkaran/siklus', 'Dapat membentuk jalur melingkar/siklus'],
+      ['Arah Jalur (Edge)', 'Satu arah turun dari akar ke daun', 'Satu arah (directed) atau dua arah (undirected)'],
+      ['Contoh Buku Teks', 'Folder komputer, silsilah, aturan jadwal bermain', 'Jaringan pertemanan medsos, rute truk sampah'],
+    ],
+  };
+
+  const glossary = [
+    { term: 'Tree (Root, Parent, Child, Leaf)', definition: 'Struktur hierarkis pohon terbalik dari simpul puncak (Root) melalui induk–anak hingga daun ujung (Leaf) tanpa siklus.' },
+    { term: 'Graph (Simpul & Sisi)', definition: 'Struktur jaringan bebas antar simpul (node) yang dihubungkan sisi (edge) satu arah, dua arah, maupun bersiklus.' },
+    { term: 'Binary Search & Decision Tree', definition: 'Pencarian biner pada data terurut dengan membagi dua rentang pencarian di tiap langkah, serta pohon syarat untuk menentukan strategi cari terbaik.' },
+  ];
+
+  const lkpdSteps = [
+    'Uji kombinasi syarat pada Simulator Aturan Tree (PR Sekolah, Tugas Rumah, Cuaca Cerah) sesuai Gambar 1.11 hingga melihat jalur Root → Leaf.',
+    'Bandingkan pemodelan Tree (silsilah/folder komputer) dan Graph (jaringan Bima–Hasan–Ayu–Rani–Dito serta rute truk sampah) pada simulasi visual.',
+    'Jalankan Binary Search langkah demi langkah untuk mencari kode rak 64 dan 18 pada daftar terurut [12, 18, 24, 31, 39, 45, 52, 64, 73, 81, 90], lalu bandingkan jumlah cek dengan Linear Search.',
+    'Lengkapi Tabel Pengamatan Digital (atau salin hasil uji simulasi), jawab 2 Pertanyaan Analisis, tulis Kesimpulan & Refleksi Metakognitif, lalu kirim ke Guru.',
+  ];
+  const lkpdHeaders = ['No', 'Kasus / Data Uji', 'Struktur / Algoritma Dipilih', 'Langkah & Hasil Penelusuran'];
+  const lkpdQuestions = [
+    'Mengapa Binary Search tidak dapat langsung dijalankan pada daftar nilai ujian yang masih acak, dan apa syarat wajib agar Binary Search bekerja akurat?',
+    'Berikan masing-masing 1 contoh nyata di lingkungan UPT SMPN 2 Gandusari yang paling tepat dimodelkan dengan Tree dan dengan Graph, lalu jelaskan perbedaannya dari sisi hierarki dan siklus!',
+  ];
+  const lkpdRubric = [
+    { aspect: 'Ketepatan Data Uji & Tabel Pengamatan', maxScore: 35, criteria: 'Minimal 3–4 baris kasus uji terisi lengkap mencakup Tree, Graph, dan perbandingan Binary vs Linear Search.' },
+    { aspect: 'Ketajaman Analisis Konsep', maxScore: 40, criteria: 'Menjelaskan syarat data terurut Binary Search serta perbedaan hierarki/siklus Tree vs Graph dengan contoh nyata sekolah.' },
+    { aspect: 'Kesimpulan & Refleksi Metakognitif', maxScore: 25, criteria: 'Kesimpulan menjawab tujuan kegiatan dan refleksi menunjukkan evaluasi pemahaman diri.' },
+  ];
+
+  const tx = db.transaction(() => {
+    // 1. Update ATP Learning Objective INF.9.1
+    db.prepare(
+      `UPDATE learning_objectives
+       SET tp_text = ?, prerequisite_tp = ?, graduate_profile = ?
+       WHERE subject_id = ? AND grade_level = 9 AND semester_code = 'Ganjil' AND atp_order = 1`
+    ).run(
+      tpText,
+      prereqText,
+      'Penalaran Kritis, Kreativitas, Kemandirian, dan Pemecahan Masalah Komputasional',
+      infSubject.id
+    );
+
+    // 2. Update Bab 1 Question Bank & Quizzes for INF Grade 9
+    let bank = db
+      .prepare("SELECT id FROM question_banks WHERE subject_id = ? AND grade_level = 9 AND semester_code = 'Ganjil' LIMIT 1")
+      .get(infSubject.id) as { id: number } | undefined;
+    if (!bank) {
+      const bInfo = db
+        .prepare("INSERT INTO question_banks (subject_id, grade_level, semester_code, title, created_by) VALUES (?, 9, 'Ganjil', 'Bank Soal Informatika Kelas IX', ?)")
+        .run(infSubject.id, adminUid);
+      bank = { id: Number(bInfo.lastInsertRowid) };
+    }
+
+    // Replace/insert authentic INF.9.1 questions
+    const oldBab1QIds = (
+      db
+        .prepare("SELECT id FROM questions WHERE bank_id = ? AND tp_code = 'INF.9.1'")
+        .all(bank.id) as Array<{ id: number }>
+    ).map((r) => r.id);
+
+    if (oldBab1QIds.length > 0) {
+      db.prepare("DELETE FROM questions WHERE bank_id = ? AND tp_code = 'INF.9.1'").run(bank.id);
+    }
+
+    const insQ = db.prepare(
+      `INSERT INTO questions (bank_id, module_id, tp_code, question_type, difficulty, competency, indicator, prompt, options_json, answer_key_json, explanation, year_created)
+       VALUES (?, NULL, 'INF.9.1', ?, ?, ?, ?, ?, ?, ?, ?, 2026)`
+    );
+
+    const q1 = Number(
+      insQ.run(
+        bank.id,
+        'PG',
+        'Sedang',
+        'Algoritma Binary Search',
+        'Siswa menentukan langkah tengah pertama dan jumlah pengecekan Binary Search pada data terurut',
+        'Diberikan kode rak buku terurut [12, 18, 24, 31, 39, 45, 52, 64, 73, 81, 90] (indeks 0–10). Jika menggunakan Binary Search untuk mencari kode 64, berapakah nilai titik tengah (Mid) pertama dan berapa kali total pengecekan hingga 64 ditemukan?',
+        JSON.stringify([
+          'Mid pertama bernilai 45 (indeks 5), ditemukan pada pengecekan ke-3',
+          'Mid pertama bernilai 52 (indeks 6), ditemukan pada pengecekan ke-8',
+          'Mid pertama bernilai 39 (indeks 4), ditemukan pada pengecekan ke-2',
+          'Mid pertama bernilai 12 (indeks 0), ditemukan pada pengecekan ke-8',
+        ]),
+        JSON.stringify('Mid pertama bernilai 45 (indeks 5), ditemukan pada pengecekan ke-3'),
+        'Low=0, High=10 -> Mid1=5 (nilai 45 < 64). Geser Low=6, High=10 -> Mid2=8 (nilai 73 > 64). Geser Low=6, High=7 -> Mid3=6 (52 < 64) atau tunggu: floor((6+7)/2)=6 -> nilai 52, cek ke-4 adalah 64! Mari cek teliti: Low=6,High=7 -> Mid3=6 (52<64) -> Low=7,High=7 -> Mid4=7 (64). Koreksi: Mid1=45, setelah 73 (Mid2=8), tersisa indeks 6 & 7: Mid3=6(52), Mid4=7(64).'
+      ).lastInsertRowid
+    );
+
+    // Fix q1 exact accurate answer (4 checks for 64: 45 -> 73 -> 52 -> 64)
+    db.prepare('UPDATE questions SET options_json = ?, answer_key_json = ?, explanation = ? WHERE id = ?').run(
+      JSON.stringify([
+        'Mid pertama bernilai 45 (indeks 5), ditemukan pada pengecekan ke-4',
+        'Mid pertama bernilai 52 (indeks 6), ditemukan pada pengecekan ke-8',
+        'Mid pertama bernilai 39 (indeks 4), ditemukan pada pengecekan ke-1',
+        'Mid pertama bernilai 12 (indeks 0), ditemukan pada pengecekan ke-8',
+      ]),
+      JSON.stringify('Mid pertama bernilai 45 (indeks 5), ditemukan pada pengecekan ke-4'),
+      'Cek 1: Mid=5 (45 < 64) → Low=6. Cek 2: Mid=8 (73 > 64) → High=7. Cek 3: Mid=6 (52 < 64) → Low=7. Cek 4: Mid=7 (64 = target, ketemu dalam 4 cek dibanding 8 cek pada Linear Search).',
+      q1
+    );
+
+    const q2 = Number(
+      insQ.run(
+        bank.id,
+        'PG_KOMPLEKS',
+        'Sedang',
+        'Struktur Data Tree vs Graph',
+        'Siswa membedakan ciri khas struktur Tree dan Graph',
+        'Pilih DUA pernyataan yang BENAR mengenai perbedaan struktur data Tree dan Graph!',
+        JSON.stringify([
+          'Pada struktur Tree, setiap simpul selain Root memiliki tepat satu simpul induk (Parent) dan tidak membentuk siklus',
+          'Struktur Graph memperbolehkan hubungan dua arah dan jalur melingkar (siklus), misalnya rute truk sampah',
+          'Struktur Tree wajib memiliki dua Root agar lebih cepat dicari',
+          'Struktur Graph tidak pernah memakai simpul dan sisi dalam pemodelannya',
+        ]),
+        JSON.stringify([
+          'Pada struktur Tree, setiap simpul selain Root memiliki tepat satu simpul induk (Parent) dan tidak membentuk siklus',
+          'Struktur Graph memperbolehkan hubungan dua arah dan jalur melingkar (siklus), misalnya rute truk sampah',
+        ]),
+        'Tree bersifat hierarkis tanpa siklus dengan 1 Root; sedangkan Graph berbentuk jaringan bebas yang boleh memiliki siklus maupun panah dua arah.'
+      ).lastInsertRowid
+    );
+
+    const q3 = Number(
+      insQ.run(
+        bank.id,
+        'BENAR_SALAH',
+        'Mudah',
+        'Konsep Binary Search',
+        'Siswa mengevaluasi syarat utama Binary Search',
+        'Pernyataan: "Algoritma Binary Search tetap dapat langsung dijalankan secara akurat pada daftar nilai siswa yang susunannya masih acak tanpa perlu diurutkan terlebih dahulu."',
+        JSON.stringify(['Benar', 'Salah']),
+        JSON.stringify('Salah'),
+        'Salah. Syarat wajib Binary Search adalah data harus sudah terurut agar pemangkasan separuh bagian kiri atau kanan selalu valid.'
+      ).lastInsertRowid
+    );
+
+    const q4 = Number(
+      insQ.run(
+        bank.id,
+        'MENJODOHKAN',
+        'Sedang',
+        'Istilah Tree, Graph & Pencarian',
+        'Siswa memasangkan istilah kunci Bab I dengan definisinya',
+        'Pasangkan istilah berpikir komputasional berikut dengan pengertian yang paling tepat!',
+        JSON.stringify([
+          { left: 'Root (Akar)', right: 'Simpul puncak awal pada struktur Tree tanpa induk' },
+          { left: 'Leaf (Daun)', right: 'Simpul paling ujung Tree yang tidak memiliki anak' },
+          { left: 'Graph', right: 'Jaringan simpul dan sisi yang boleh bersiklus' },
+        ]),
+        JSON.stringify({
+          'Root (Akar)': 'Simpul puncak awal pada struktur Tree tanpa induk',
+          'Leaf (Daun)': 'Simpul paling ujung Tree yang tidak memiliki anak',
+          Graph: 'Jaringan simpul dan sisi yang boleh bersiklus',
+        }),
+        'Root adalah simpul awal Tree, Leaf adalah simpul ujung tanpa anak, dan Graph memodelkan jaringan bebas.'
+      ).lastInsertRowid
+    );
+
+    const q5 = Number(
+      insQ.run(
+        bank.id,
+        'ISIAN_SINGKAT',
+        'Mudah',
+        'Pilar Abstraksi & Struktur Tree',
+        'Siswa menyebutkan nama simpul puncak pada struktur data Tree',
+        'Dalam struktur data Tree, disebut apakah simpul paling puncak yang menjadi awal penelusuran dan tidak memiliki Parent? (Tuliskan satu kata dalam bahasa Inggris)',
+        JSON.stringify([]),
+        JSON.stringify('Root'),
+        'Simpul puncak paling awal dalam struktur data Tree disebut Root (akar).'
+      ).lastInsertRowid
+    );
+
+    const q6 = Number(
+      insQ.run(
+        bank.id,
+        'URAIAN',
+        'Sulit',
+        'Decision Tree & Analisis Data Sekolah',
+        'Siswa menganalisis pemilihan struktur data dan algoritma pencarian pada kasus sekolah',
+        'Sekolah ingin mengelola dua hal sekaligus: (a) alur syarat peminjaman laptop laboratorium komputer yang berjenjang, dan (b) pencarian cepat NISN di antara 923 siswa yang sudah diurutkan. Jelaskan struktur data/algoritma apa yang paling tepat untuk masing-masing kasus beserta alasannya!',
+        JSON.stringify([]),
+        JSON.stringify('(a) Struktur Tree / Decision Tree karena aturan syarat bersifat hierarkis dari kondisi awal hingga keputusan akhir di Leaf; (b) Binary Search karena daftar 923 NISN sudah terurut dan berukuran besar sehingga pencarian jauh lebih cepat dibanding Linear Search.'),
+        'Kasus (a) bersifat hierarkis bersyarat (Tree/Decision Tree), sedangkan kasus (b) adalah daftar terurut besar yang cocok menggunakan Binary Search.'
+      ).lastInsertRowid
+    );
+
+    const newBab1QIds = [q1, q2, q3, q4, q5, q6];
+
+    // 3. Update every Grade 9 INF Semester Ganjil Chapter 1 module & children across all Grade 9 classes
+    for (const c of inf9Courses) {
+      const mod = db
+        .prepare("SELECT id FROM learning_modules WHERE course_id = ? AND semester_code = 'Ganjil' AND chapter_number = 1 LIMIT 1")
+        .get(c.id) as { id: number } | undefined;
+      if (!mod) continue;
+
+      db.prepare(
+        `UPDATE learning_modules
+         SET title = ?, prerequisite = ?, tp_summary = ?, competencies = ?, status = 'Dipublikasikan'
+         WHERE id = ?`
+      ).run(
+        chapterTitle,
+        prereqText,
+        tpText,
+        'Dekomposisi, Pengenalan Pola, Abstraksi, Pemodelan Tree vs Graph, Binary Search & Decision Tree',
+        mod.id
+      );
+
+      db.prepare('UPDATE topics SET title = ?, summary = ? WHERE module_id = ?').run(topicTitle, topicSummary, mod.id);
+
+      db.prepare(
+        `UPDATE learning_materials
+         SET title = ?, intro = ?, objectives = ?, concept_map_json = ?, core_content = ?, submaterials_json = ?,
+             daily_examples = ?, supporting_table_json = ?, application_examples = ?, case_study = ?, summary = ?,
+             glossary_json = ?, reflection_prompts = ?, references_text = ?, verification_status = 'Terverifikasi', cms_status = 'Dipublikasikan'
+         WHERE module_id = ?`
+      ).run(
+        `Modul Lengkap Bab I: ${chapterTitle}`,
+        'Mengapa piring di rak dapur disusun berjajar menyamping alih-alih ditumpuk sembarangan? Di Bab I Informatika Kelas IX Semester Ganjil ini, kalian mempelajari cara berpikir komputasional untuk menyusun informasi kompleks menjadi struktur data Tree maupun Graph serta menjalankan pencarian cepat dengan Binary Search.',
+        tpText,
+        JSON.stringify(conceptMap),
+        'Berpikir komputasional memadukan empat pilar—Dekomposisi, Pengenalan Pola, Abstraksi, dan Algoritma—untuk memilih cara penyimpanan data paling tepat. Data yang tertata dalam struktur hierarkis (Tree) atau jaringan (Graph) membuat proses pencarian, penelusuran aturan keputusan, dan analisis visual jauh lebih cepat dan akurat.',
+        JSON.stringify(submaterials),
+        'Di rumah dan sekolah: menyusun piring di rak agar mudah diambil, mengelompokkan ribuan buku di perpustakaan berdasarkan kategori, alur aturan izin bermain setelah PR beres, hingga rute truk pengangkut sampah antar TPS.',
+        JSON.stringify(supportingTable),
+        'Contoh penerapan terstruktur: Pada daftar 11 kode rak terurut [12, 18, 24, 31, 39, 45, 52, 64, 73, 81, 90], mencari angka 64 dengan Binary Search memeriksa Mid=45 → 73 → 52 → 64 (hanya 4 cek), sedangkan Linear Search memerlukan 8 cek dari awal.',
+        'Studi Kasus Pengelolaan Sampah & Perpustakaan Sekolah: Bagaimana memodelkan rute truk sampah yang boleh kembali ke titik awal (Graph bersiklus) sekaligus membuat pohon keputusan jadwal piket & peminjaman alat lab (Tree)?',
+        'Rangkuman Bab I: (1) Gunakan 4 Pilar BK sebelum mengolah data; (2) Tree bersifat hierarkis (Root → Parent → Child → Leaf) tanpa siklus, sedangkan Graph memodelkan jaringan bebas & bersiklus; (3) Binary Search memangkas separuh rentang pencarian pada data terurut.',
+        JSON.stringify(glossary),
+        '1. Apakah kalian sudah memahami perbedaan simpul Root, Parent, Child, dan Leaf pada struktur Tree?\n2. Mengapa Binary Search wajib dijalankan pada data yang sudah terurut?\n3. Masalah apa di UPT SMPN 2 Gandusari yang bisa kalian modelkan dengan Tree atau Graph?',
+        '1. Buku Teks Utama: Informatika untuk SMP/MTs Kelas IX (Edisi Revisi), Bab I Berpikir Komputasional dalam Analisis Data — Erlangga, Erna Piantari, dan Khairur Rosyid (Pusat Perbukuan, BSKAP, Kemendikdasmen, 2025)\n2. Keputusan Kepala BSKAP Nomor 046/H/KR/2025 tentang Capaian Pembelajaran Fase D\n3. Permendikdasmen Nomor 13 Tahun 2025',
+        mod.id
+      );
+
+      // Update LKPD (worksheets)
+      db.prepare(
+        `UPDATE worksheets
+         SET title = ?, objective = ?, competencies = ?, theory_foundation = ?, tools_materials = ?,
+             instructions = ?, steps_json = ?, observation_table_headers_json = ?, analysis_questions_json = ?,
+             conclusion_prompt = ?, reflection_prompt = ?, rubric_json = ?
+         WHERE module_id = ?`
+      ).run(
+        'LKPD 1: Berpikir Komputasional — Tree, Graph & Binary Search',
+        'Memodelkan aturan keputusan ke dalam struktur Tree (Aktivitas IK-BK-AD-A02-I), membedakan Graph jaringan, serta menguji efisiensi Binary Search pada data terurut.',
+        'Dekomposisi, Pengenalan Pola, Abstraksi, Perancangan Algoritma Pencarian & Pemodelan Struktur Data',
+        'Data yang disimpan sesuai aturan struktur Tree (hierarki Root → Parent → Child → Leaf tanpa siklus) atau Graph (jaringan simpul & sisi yang boleh bersiklus) memudahkan penelusuran. Pada daftar terurut, Binary Search memeriksa titik tengah Mid = (Low + High) / 2 lalu memangkas separuh data tiap langkah.',
+        'Modul Visual Interaktif Bab I, Lab Simulasi LKPD Digital (Pohon Aturan, Tree vs Graph, Binary Search), dan tabel pengamatan digital LMS.',
+        '1. Jelajahi Modul Visual Interaktif Bab I terlebih dahulu.\n2. Jalankan simulasi di Lab Interaktif LKPD (Uji Pohon Aturan Gambar 1.11, Binary Search target 64 & 18, serta klasifikasi Graph).\n3. Catat temuan ke Tabel Pengamatan Digital (atau klik tombol Salin Hasil Simulasi lalu lengkapi keteranganmu).\n4. Jawab 2 Pertanyaan Analisis, Kesimpulan, Refleksi, lalu kirim ke Guru & unduh PDF.',
+        JSON.stringify(lkpdSteps),
+        JSON.stringify(lkpdHeaders),
+        JSON.stringify(lkpdQuestions),
+        'Simpulkan syarat agar Binary Search bekerja optimal dan perbedaan utama Tree vs Graph!',
+        'Bagian mana dari Bab I (Tree, Graph, atau Binary Search) yang paling menantang dan bagaimana kamu menerapkannya di sekolah?',
+        JSON.stringify(lkpdRubric),
+        mod.id
+      );
+
+      // Update Project
+      db.prepare(
+        `UPDATE projects
+         SET title = ?, pedagogical_approach = 'Project Based Learning', background = ?, problem_statement = ?, objectives = ?, expected_output = ?
+         WHERE module_id = ?`
+      ).run(
+        'Proyek Bab 1: Pemodelan Tree Aturan Sekolah & Graf Rute Pengelolaan Sampah',
+        'Mengaitkan Bab I Berpikir Komputasional dalam Analisis Data dengan permasalahan nyata pengelolaan sampah dan tata kelola layanan di UPT SMPN 2 Gandusari.',
+        'Bagaimana merancang pohon keputusan pemilahan sampah/layanan lab (Tree) dan rute jaringan titik kumpul sampah (Graph) yang bebas hambatan?',
+        'Menghasilkan diagram Tree dan Graph sederhana beserta aturan pencarian data terurut yang efisien.',
+        'Diagram pemodelan Tree & Graph beserta ringkasan alur penelusuran untuk dipresentasikan di kelas.',
+        mod.id
+      );
+
+      // Update Quiz for Chapter 1 to use the new Bab 1 questions
+      db.prepare(
+        `UPDATE quizzes
+         SET title = ?, description = ?, blueprint_json = ?, question_ids_json = ?, status = 'Dipublikasikan'
+         WHERE module_id = ?`
+      ).run(
+        `Formatif: ${chapterTitle}`,
+        'Asesmen formatif Bab I Informatika Kelas IX (4 Pilar BK, Tree vs Graph, Binary Search, dan Decision Tree). Soal objektif dikoreksi otomatis, uraian dikoreksi manual oleh guru.',
+        JSON.stringify({
+          tp_code: 'INF.9.1',
+          kompetensi: tpText,
+          komposisi: 'PG, PG Kompleks, Benar/Salah, Menjodohkan, Isian Singkat, Uraian',
+        }),
+        JSON.stringify(newBab1QIds),
+        mod.id
+      );
+    }
+  });
+
+  tx();
+  db.prepare("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('inf9_bab1_bk_v1', 'true')").run();
 }

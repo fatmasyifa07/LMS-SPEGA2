@@ -290,6 +290,7 @@ export const WorksheetModal: React.FC<WorksheetModalProps> = ({ worksheetId, use
             title={ws.title}
             gradeLevel={ws.grade_level}
             chapterNumber={ws.chapter_number}
+            onPopulateObservationRows={user.role_code === 'SISWA' ? (newRows) => setRows(newRows) : undefined}
           />
 
           <div>
@@ -437,69 +438,140 @@ export const WorksheetModal: React.FC<WorksheetModalProps> = ({ worksheetId, use
             </form>
           )}
 
-          {/* Teacher Grading Panel */}
-          {(user.role_code === 'GURU' || user.role_code === 'ADMIN') && (
+          {/* Teacher / Admin / Kepsek Grading & Review Panel */}
+          {(user.role_code === 'GURU' || user.role_code === 'ADMIN' || user.role_code === 'KEPSEK') && (
             <div className="border-t border-slate-200 pt-5 space-y-4">
               <h3 className="font-bold text-slate-900">Kiriman LKPD Siswa ({allSubmissions.length})</h3>
               {allSubmissions.length === 0 ? (
                 <p className="text-slate-500 text-sm">Belum ada siswa yang mengumpulkan LKPD ini.</p>
               ) : (
                 <div className="space-y-4">
-                  {allSubmissions.map((s) => (
-                    <div key={s.id} className="p-4 border border-slate-200 rounded-xl space-y-3">
-                      <div className="flex items-center justify-between">
-                        <p className="font-semibold text-slate-900">
-                          {s.student_name} <span className="text-xs font-mono text-slate-500">({s.nisn})</span>
-                        </p>
-                        <span className="text-xs font-medium text-slate-600">
-                          Status: {s.status} · Dikumpulkan {s.submitted_at}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-700">
-                        <strong>Hasil:</strong> {s.activity_result} · <strong>Kesimpulan:</strong> {s.conclusion}
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-                        <div>
-                          <label className="block text-xs text-slate-500 mb-1">Nilai (0–100)</label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            value={gradeMap[s.id]?.score ?? '85'}
-                            onChange={(e) =>
-                              setGradeMap({
-                                ...gradeMap,
-                                [s.id]: { ...gradeMap[s.id], score: e.target.value },
-                              })
-                            }
-                            className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg font-mono tabular-nums"
-                          />
+                  {allSubmissions.map((s) => {
+                    const parsedRows = (() => {
+                      try {
+                        const r = JSON.parse(s.observation_data_json || '[]');
+                        return Array.isArray(r) ? (r as string[][]) : [];
+                      } catch {
+                        return [];
+                      }
+                    })();
+                    const parsedAnswers = (() => {
+                      try {
+                        const a = JSON.parse(s.analysis_answers_json || '[]');
+                        return Array.isArray(a) ? (a as string[]) : [];
+                      } catch {
+                        return [];
+                      }
+                    })();
+                    return (
+                      <div key={s.id} className="p-4 border border-slate-200 rounded-xl space-y-3 bg-slate-50/40">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                          <p className="font-semibold text-slate-900">
+                            {s.student_name} <span className="text-xs font-mono text-slate-500">({s.nisn})</span>
+                          </p>
+                          <span className="text-xs font-medium text-slate-600">
+                            Status: {s.status} · Dikumpulkan {s.submitted_at}
+                            {s.score !== null ? ` · Nilai: ${s.score}` : ''}
+                          </span>
                         </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs text-slate-500 mb-1">Umpan Balik Guru</label>
-                          <input
-                            type="text"
-                            value={gradeMap[s.id]?.feedback ?? ''}
-                            onChange={(e) =>
-                              setGradeMap({
-                                ...gradeMap,
-                                [s.id]: { ...gradeMap[s.id], feedback: e.target.value },
-                              })
-                            }
-                            placeholder="Catatan konstruktif untuk siswa..."
-                            className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
-                          />
+
+                        {parsedRows.length > 0 && (
+                          <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                                  {headers.map((h, i) => (
+                                    <th key={i} className="py-1.5 px-2.5">{h}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {parsedRows.map((row, rIdx) => (
+                                  <tr key={rIdx}>
+                                    {headers.map((_, cIdx) => (
+                                      <td key={cIdx} className="py-1.5 px-2.5 text-slate-700 align-top">
+                                        {row[cIdx] || '-'}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
+                        {parsedAnswers.length > 0 && (
+                          <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-1.5 text-xs">
+                            <p className="font-bold text-slate-800">Jawaban Pertanyaan Analisis:</p>
+                            {analysisQuestions.map((q, qIdx) => (
+                              <div key={qIdx} className="text-slate-700">
+                                <span className="font-semibold">{qIdx + 1}. {q}</span>
+                                <p className="text-slate-600 pl-3 mt-0.5">{parsedAnswers[qIdx] || '-'}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+                          <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                            <p className="font-semibold text-slate-500">Hasil Kegiatan</p>
+                            <p className="text-slate-800 mt-0.5">{s.activity_result || '-'}</p>
+                          </div>
+                          <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                            <p className="font-semibold text-slate-500">Kesimpulan</p>
+                            <p className="text-slate-800 mt-0.5">{s.conclusion || '-'}</p>
+                          </div>
+                          <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                            <p className="font-semibold text-slate-500">Refleksi</p>
+                            <p className="text-slate-800 mt-0.5">{s.reflection || '-'}</p>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleGrade(s.id)}
-                          className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
-                        >
-                          Simpan Nilai
-                        </button>
+
+                        {(user.role_code === 'GURU' || user.role_code === 'ADMIN') && (
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end pt-1">
+                            <div>
+                              <label className="block text-xs text-slate-500 mb-1">Nilai (0–100)</label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                value={gradeMap[s.id]?.score ?? '85'}
+                                onChange={(e) =>
+                                  setGradeMap({
+                                    ...gradeMap,
+                                    [s.id]: { ...gradeMap[s.id], score: e.target.value },
+                                  })
+                                }
+                                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white font-mono tabular-nums"
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label className="block text-xs text-slate-500 mb-1">Umpan Balik Guru</label>
+                              <input
+                                type="text"
+                                value={gradeMap[s.id]?.feedback ?? ''}
+                                onChange={(e) =>
+                                  setGradeMap({
+                                    ...gradeMap,
+                                    [s.id]: { ...gradeMap[s.id], feedback: e.target.value },
+                                  })
+                                }
+                                placeholder="Catatan konstruktif untuk siswa..."
+                                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleGrade(s.id)}
+                              className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                            >
+                              Simpan Nilai
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

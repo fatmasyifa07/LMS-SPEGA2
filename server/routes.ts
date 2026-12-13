@@ -326,7 +326,7 @@ router.get('/dashboard', requireAuth, (req: AuthedRequest, res) => {
 
     const ungradedAttempts = db
       .prepare(
-        `SELECT qa.id, q.title as quiz_title, u.name as student_name, c.title as course_title, qa.submitted_at
+        `SELECT qa.id, q.title as quiz_title, u.name as student_name, c.id as course_id, c.title as course_title, qa.submitted_at
          FROM quiz_attempts qa
          JOIN quizzes q ON qa.quiz_id = q.id
          JOIN courses c ON q.course_id = c.id
@@ -340,7 +340,7 @@ router.get('/dashboard', requireAuth, (req: AuthedRequest, res) => {
 
     const ungradedLkpd = db
       .prepare(
-        `SELECT ws.id, w.id as worksheet_id, w.title as worksheet_title, u.name as student_name, c.title as course_title, ws.submitted_at
+        `SELECT ws.id, w.id as worksheet_id, w.title as worksheet_title, u.name as student_name, c.id as course_id, c.title as course_title, ws.submitted_at
          FROM worksheet_submissions ws
          JOIN worksheets w ON ws.worksheet_id = w.id
          JOIN learning_modules lm ON w.module_id = lm.id

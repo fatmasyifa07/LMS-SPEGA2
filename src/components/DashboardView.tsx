@@ -281,12 +281,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ user, onNavigate }
               id: number;
               quiz_title: string;
               student_name: string;
+              course_id?: number;
               course_title: string;
             }>;
             const ungradedLkpd = (data.ungradedLkpd || []) as Array<{
               id: number;
               worksheet_title: string;
               student_name: string;
+              course_id?: number;
               course_title: string;
             }>;
 
@@ -357,7 +359,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ user, onNavigate }
                             </div>
                             <button
                               type="button"
-                              onClick={() => onNavigate('courses')}
+                              onClick={() => onNavigate('courses', a.course_id ? Number(a.course_id) : undefined)}
                               className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
                             >
                               Koreksi
@@ -372,7 +374,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ user, onNavigate }
                             </div>
                             <button
                               type="button"
-                              onClick={() => onNavigate('courses')}
+                              onClick={() => onNavigate('courses', l.course_id ? Number(l.course_id) : undefined)}
                               className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
                             >
                               Nilai LKPD

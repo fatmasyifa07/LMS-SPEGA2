@@ -21,7 +21,10 @@ function isExcludedFile(relPath: string, name: string): boolean {
   if (name.endsWith('.log') || name.endsWith('.zip')) return true;
   // Never bundle private student grade CSVs, roster JSON, or Railway dashboard screenshots into public GitHub exports
   if (relPath.startsWith('server/data/')) return true;
-  if (relPath.startsWith('public/assets/aistudio/') && (name.startsWith('Screenshot_') || name.startsWith('KONVERSI_NILAI_'))) {
+  if (
+    relPath.startsWith('public/assets/aistudio/') &&
+    (name.startsWith('Screenshot_') || name.startsWith('KONVERSI_NILAI_') || name.startsWith('Desain_Ulang_Visual_'))
+  ) {
     return true;
   }
   return false;
